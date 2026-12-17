@@ -1,0 +1,3 @@
+.pio/
+src/embedded_files.h
+__pycache__/

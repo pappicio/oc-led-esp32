@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OC LED Studio</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo"></span><b>OC LED Studio</b> <small id="version"></small></div>
+  <div class="hdr-right"><a href="/">Settings</a><a href="/device.html">Device</a><span id="link" class="link">connecting…</span></div>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="card">
+      <div class="card-head">
+        <h2>Preview</h2>
+        <div class="tools">
+          <label title="Flip the drawing left/right to match your printer"><input type="checkbox" id="mirror"> mirror</label>
+          <label title="Use the brightness of the chosen state, as on the printer"><input type="checkbox" id="levelOn"> state brightness</label>
+        </div>
+      </div>
+      <canvas id="strip" width="900" height="420"></canvas>
+      <div class="transport">
+        <button id="play" class="primary">⏸ Pause</button>
+        <button id="rewind" title="Back to 0">⏮</button>
+        <span id="clock">0.00 / 0.00 s</span>
+        <label class="grow" title="Simulates the progress of heating / printing / cooldown, for 'progress' layers">
+          progress <input type="range" id="progress" min="-1" max="100" value="-1"> <b id="progressv">off</b>
+        </label>
+      </div>
+      <canvas id="timeline" width="900" height="120"></canvas>
+      <p class="hint">Click the timeline to jump. Steps run one after the other; tick “with previous” to run a step at the same time as the one above (they stack: the lower one is painted first).</p>
+    </div>
+
+    <div class="card">
+      <h2>On the strip</h2>
+      <div class="row">
+        <button id="test" class="primary">▶ Test on the strip</button>
+        <button id="stop">■ Stop</button>
+        <span class="sep"></span>
+        <button id="save">⬆ Save</button>
+        <span id="effectId" class="muted"></span>
+      </div>
+      <div class="row">
+        <label>Use for state
+          <select id="state"></select>
+        </label>
+        <button id="assign">Assign</button>
+        <button id="unassign" title="Back to the state's built-in effect">Built-in</button>
+      </div>
+      <div id="assigned" class="assigned"></div>
+      <p class="hint">Saving adds the sequence to the Effects list (also in Settings → Effects editor). Assigning plays it for that printer state.</p>
+    </div>
+  </section>
+
+  <section class="editor">
+    <div class="card">
+      <div class="card-head">
+        <h2>Sequence</h2>
+        <div class="tools">
+          <select id="projects"><option value="">— projects —</option></select>
+          <button id="load">Open</button>
+          <button id="saveLocal">Save</button>
+          <button id="delLocal" title="Delete the project">🗑</button>
+        </div>
+      </div>
+      <div class="grid2">
+        <label>Name <input id="name" maxlength="60"></label>
+        <label>Author <input id="author" maxlength="40"></label>
+      </div>
+      <label>Description <input id="description" maxlength="200"></label>
+      <div class="row bg">
+        <label><input type="checkbox" id="bgOn"> background</label>
+        <input type="color" id="bgColor" value="#200000">
+        <label>brightness <input type="number" id="bgBri" min="0" max="100" value="20"> %</label>
+      </div>
+      <div class="row">
+        <button id="new">New</button>
+        <button id="export">Export</button>
+        <label class="button">Import <input type="file" id="import" accept=".json,application/json" hidden></label>
+        <select id="fromCreator"><option value="">— effects on the device —</option></select>
+        <button id="loadCreator">Load</button>
+      </div>
+    </div>
+
+    <div id="steps"></div>
+    <div class="add">
+      <select id="addType"></select>
+      <button id="addStep" class="primary">+ Add step</button>
+      <span id="count" class="muted"></span>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="render.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>

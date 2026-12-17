@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OC LED · Firmware update</title>
+<style>
+:root { --bg:#0d1117; --card:#161b22; --line:#2d3745; --text:#e5e7eb; --muted:#94a3b8; --accent:#3487e8; --good:#4ade80; --bad:#f87171; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: #0f141b; }
+header b { font-size: 16px; } header a { color: var(--accent); text-decoration: none; font-weight: 600; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+h2 { margin: 0 0 10px; font-size: 15px; }
+input, button { font: inherit; color: var(--text); background: #0f141b; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+button { cursor: pointer; background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+progress { width: 100%; height: 14px; margin-top: 12px; }
+.hint { color: var(--muted); font-size: 12px; }
+#msg { margin-top: 10px; min-height: 1.3em; } .ok { color: var(--good); } .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<header><b>OpenCreator LED</b><a href="/">Settings</a><a href="/studio">Studio</a><a href="/device.html">Device</a></header>
+<main>
+  <div class="card">
+    <h2>Firmware update</h2>
+    <p class="hint">Choose the <b>.bin</b> of your board (for example <code>oc-led-lolin_s2_mini.bin</code>), not the <code>.factory.bin</code>.
+      Settings, effects and projects are kept.</p>
+    <input type="file" id="file" accept=".bin,application/octet-stream">
+    <button id="go" disabled>Update</button>
+    <progress id="bar" max="100" value="0" hidden></progress>
+    <div id="msg"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const msg = (t, cls) => { $("msg").textContent = t; $("msg").className = cls || ""; };
+$("file").onchange = () => { $("go").disabled = !$("file").files.length; msg(""); };
+$("go").onclick = () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  if (/factory/i.test(f.name) && !confirm("This looks like a factory image: the update needs the plain .bin. Continue anyway?")) return;
+  $("go").disabled = true;
+  $("bar").hidden = false;
+  const x = new XMLHttpRequest();
+  x.open("POST", "/update");
+  x.setRequestHeader("Content-Type", "application/octet-stream");
+  x.upload.onprogress = e => { if (e.lengthComputable) { $("bar").value = e.loaded / e.total * 100; msg("Uploading… " + Math.round(e.loaded / e.total * 100) + "%"); } };
+  x.onload = () => {
+    let d = {};
+    try { d = JSON.parse(x.responseText); } catch (_) { /* */ }
+    if (x.status === 200 && d.ok) { msg("Updated: restarting…", "ok"); waitBack(); }
+    else { msg("Update failed: " + (d.error || "HTTP " + x.status), "bad"); $("go").disabled = false; }
+  };
+  x.onerror = () => { msg("Connection lost during the upload", "bad"); $("go").disabled = false; };
+  x.send(f);
+};
+function waitBack() {
+  let n = 0;
+  const t = setInterval(async () => {
+    n++;
+    try {
+      const r = await fetch("/api/status", {cache: "no-store"});
+      if (r.ok && n > 2) { clearInterval(t); const s = await r.json(); msg("Back online: firmware v" + s.version, "ok"); }
+    } catch (_) { /* still restarting */ }
+    if (n > 60) { clearInterval(t); msg("The device did not come back: check it", "bad"); }
+  }, 2000);
+}
+</script>
+</body>
+</html>

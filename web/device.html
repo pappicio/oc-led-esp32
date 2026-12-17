@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OC LED · Device</title>
+<style>
+:root { --bg:#0d1117; --card:#161b22; --line:#2d3745; --text:#e5e7eb; --muted:#94a3b8; --accent:#3487e8; --good:#4ade80; --bad:#f87171; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: #0f141b; }
+header b { font-size: 16px; } header a { color: var(--accent); text-decoration: none; font-weight: 600; }
+main { max-width: 760px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+h2 { margin: 0 0 10px; font-size: 15px; }
+table { border-collapse: collapse; width: 100%; } td { padding: 4px 6px; border-bottom: 1px solid #1f2732; } td:first-child { color: var(--muted); width: 40%; }
+label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); margin-top: 8px; }
+input, button, select { font: inherit; color: var(--text); background: #0f141b; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+button { cursor: pointer; background: #1f2732; margin-top: 10px; } button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.ok { color: var(--good); } .bad { color: var(--bad); }
+#msg { margin-top: 8px; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<header><b>OpenCreator LED</b><a href="/">Settings</a><a href="/studio">Studio</a></header>
+<main>
+  <div class="card">
+    <h2>Device</h2>
+    <table id="info"></table>
+  </div>
+  <div class="card">
+    <h2>Printers followed</h2>
+    <table id="hosts"></table>
+    <p class="hint">The device follows the Moonraker whose Klipper is <b>ready</b>: the Creator in SoC mode, the SBC in tunneled mode. The list is in Settings → Advanced.</p>
+  </div>
+  <div class="card">
+    <h2>Wi-Fi</h2>
+    <label>Network (SSID)<input id="ssid" autocomplete="off"></label>
+    <label>Password<input id="pass" type="password" autocomplete="new-password"></label>
+    <div class="row"><button class="primary" id="saveWifi">Save and restart</button></div>
+    <p class="hint">If the device cannot join the network within 30 seconds it opens its own open network <b>OC-LED-xxxx</b> (no password) with a setup page at 192.168.4.1.</p>
+  </div>
+  <div class="card">
+    <h2>Name on the network</h2>
+    <label>Hostname<input id="hostname" maxlength="31" pattern="[a-z0-9-]+"></label>
+    <div class="row"><button id="saveHost">Save and restart</button></div>
+    <p class="hint">The pages answer at http://<i>hostname</i>.local</p>
+  </div>
+  <div class="card">
+    <h2>Firmware</h2>
+    <div class="row"><a href="/update"><button>Update firmware…</button></a><button id="restart">Restart</button></div>
+    <p class="hint">Upload <code>firmware.bin</code> (not the factory image) from the release or from <code>.pio/build/…/</code>.</p>
+    <div id="msg"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {cache: "no-store"} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+  return d;
+}
+function rows(t, list) {
+  t.textContent = "";
+  for (const [k, v, cls] of list) {
+    const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td");
+    a.textContent = k; b.textContent = v; if (cls) b.className = cls;
+    tr.append(a, b); t.append(tr);
+  }
+}
+const msg = (t, bad) => { $("msg").textContent = t; $("msg").className = bad ? "bad" : "ok"; };
+const mb = v => v == null ? "—" : (v / 1024).toFixed(0) + " kB";
+async function refresh() {
+  try {
+    const s = await api("/api/status"), d = s.device || {};
+    rows($("info"), [["Name", d.name || "—"], ["Address", (d.hostname ? d.hostname + ".local · " : "") + (d.ip || "—")],
+      ["Wi-Fi", (d.ssid || "—") + (d.rssi ? " · " + d.rssi + " dBm" : "")], ["Firmware", "v" + s.version + (d.build ? " · " + d.build : "")],
+      ["Strip", (s.n || 0) + " LEDs on GPIO " + (d.pin ?? "—")], ["Free memory", mb(d.heap) + " internal · " + mb(d.psram) + " PSRAM"],
+      ["Uptime", d.uptime_s != null ? Math.floor(d.uptime_s / 3600) + " h " + Math.floor(d.uptime_s % 3600 / 60) + " min" : "—"]]);
+    rows($("hosts"), ((s.moonraker && s.moonraker.hosts) || []).map(h =>
+      [(h.active ? "● " : "○ ") + h.host, (h.ip || "not found") + " · Klipper " + h.klippy, h.klippy === "ready" ? "ok" : (h.active ? "bad" : "")]));
+    if (!$("hostname").value && d.hostname) $("hostname").value = d.hostname;
+    if (!$("ssid").value && d.ssid) $("ssid").value = d.ssid;
+  } catch (e) { msg(e.message, true); }
+}
+$("saveWifi").onclick = async () => {
+  if (!$("ssid").value.trim()) return msg("Enter the network name", true);
+  try { await api("/api/device/wifi", {ssid: $("ssid").value.trim(), pass: $("pass").value}); msg("Saved: restarting…"); }
+  catch (e) { msg(e.message, true); }
+};
+$("saveHost").onclick = async () => {
+  try { await api("/api/device/hostname", {name: $("hostname").value.trim()}); msg("Saved: restarting…"); }
+  catch (e) { msg(e.message, true); }
+};
+$("restart").onclick = async () => { try { await api("/api/device/restart", {}); msg("Restarting…"); } catch (e) { msg(e.message, true); } };
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
